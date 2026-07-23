@@ -1,0 +1,6 @@
+path: /app/training/datasets/project_2/20260715T175446Z
+train: images/train
+val: images/val
+names:
+  0: capsule
+  1: capsule_good

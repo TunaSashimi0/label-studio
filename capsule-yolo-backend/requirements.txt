@@ -1,0 +1,5 @@
+label-studio-ml @ git+https://github.com/HumanSignal/label-studio-ml-backend.git
+ultralytics>=8.3,<9
+Pillow>=10,<13
+PyYAML>=6,<7
+requests>=2.31,<3

@@ -1,0 +1,39 @@
+services:
+  capsule-yolo-backend:
+    build: .
+    ports:
+      - "9090:9090"
+    environment:
+      LABEL_STUDIO_URL: ${LABEL_STUDIO_URL}
+      LABEL_STUDIO_API_KEY: ${LABEL_STUDIO_API_KEY}
+      LABEL_STUDIO_API_KEY_TYPE: ${LABEL_STUDIO_API_KEY_TYPE:-auto}
+      MODEL_PATH: ${MODEL_PATH:-/app/weights/capsule.pt}
+      MODEL_VERSION: ${MODEL_VERSION:-capsule-yolo11}
+      YOLO_CONFIDENCE: ${YOLO_CONFIDENCE:-0.25}
+      YOLO_IMAGE_SIZE: ${YOLO_IMAGE_SIZE:-1024}
+      YOLO_DEVICE: ${YOLO_DEVICE:-cpu}
+      YOLO_CLASS_MAP: ${YOLO_CLASS_MAP:-0:capsule_defect,1:capsule_good}
+      YOLO_STRICT_CLASS_VALIDATION: ${YOLO_STRICT_CLASS_VALIDATION:-false}
+      LABEL_STUDIO_FROM_NAME: label
+      LABEL_STUDIO_TO_NAME: image
+      TRAINING_ENABLED: ${TRAINING_ENABLED:-true}
+      TRAIN_ON_ANNOTATION_EVENTS: ${TRAIN_ON_ANNOTATION_EVENTS:-false}
+      TRAIN_BASE_MODEL: ${TRAIN_BASE_MODEL:-yolo11s-obb.pt}
+      TRAIN_CONTINUE_FROM_CURRENT: ${TRAIN_CONTINUE_FROM_CURRENT:-true}
+      TRAINING_DIR: ${TRAINING_DIR:-/app/training}
+      TRAIN_EPOCHS: ${TRAIN_EPOCHS:-100}
+      TRAIN_IMAGE_SIZE: ${TRAIN_IMAGE_SIZE:-1280}
+      TRAIN_BATCH: ${TRAIN_BATCH:--1}
+      TRAIN_PATIENCE: ${TRAIN_PATIENCE:-20}
+      TRAIN_DEVICE: ${TRAIN_DEVICE:-cpu}
+      TRAIN_WORKERS: ${TRAIN_WORKERS:-0}
+      TRAIN_VAL_FRACTION: ${TRAIN_VAL_FRACTION:-0.2}
+      TRAIN_SEED: ${TRAIN_SEED:-42}
+      TRAIN_LABEL_ALIASES: ${TRAIN_LABEL_ALIASES:-capsule:capsule_defect}
+      LABEL_STUDIO_EXPORT_TIMEOUT: ${LABEL_STUDIO_EXPORT_TIMEOUT:-120}
+    volumes:
+      - ./weights:/app/weights
+      - ./training:/app/training
+    # PyTorch dataloading uses shared memory. Ordinary container RAM remains
+    # unlimited and is governed by Docker Desktop/WSL's global memory setting.
+    shm_size: ${CONTAINER_SHM_SIZE:-8gb}

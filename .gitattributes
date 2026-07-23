@@ -1,0 +1,16 @@
+# Auto detect text files and perform LF normalization
+* text=auto
+
+# Training images are repository data and belong in Git LFS.
+capsule-yolo-backend/training/datasets/**/images/**/*.bmp filter=lfs diff=lfs merge=lfs -text
+capsule-yolo-backend/training/datasets/**/images/**/*.dng filter=lfs diff=lfs merge=lfs -text
+capsule-yolo-backend/training/datasets/**/images/**/*.jpeg filter=lfs diff=lfs merge=lfs -text
+capsule-yolo-backend/training/datasets/**/images/**/*.jpg filter=lfs diff=lfs merge=lfs -text
+capsule-yolo-backend/training/datasets/**/images/**/*.mpo filter=lfs diff=lfs merge=lfs -text
+capsule-yolo-backend/training/datasets/**/images/**/*.png filter=lfs diff=lfs merge=lfs -text
+capsule-yolo-backend/training/datasets/**/images/**/*.tif filter=lfs diff=lfs merge=lfs -text
+capsule-yolo-backend/training/datasets/**/images/**/*.tiff filter=lfs diff=lfs merge=lfs -text
+capsule-yolo-backend/training/datasets/**/images/**/*.webp filter=lfs diff=lfs merge=lfs -text
+
+# Keep the deployed model in LFS; archived/back-up checkpoints are ignored.
+capsule-yolo-backend/weights/*.pt filter=lfs diff=lfs merge=lfs -text

@@ -1,0 +1,15 @@
+.env
+__pycache__/
+*.py[cod]
+
+# Generated training state and Ultralytics output
+training/status.json
+training/**/*.cache
+training/**/*.tmp
+training/runs/
+
+# Retain only the deployed checkpoint; local history is reproducible output.
+weights/archive/
+weights/*.bak
+weights/*.bak[0-9]*
+weights/*.version

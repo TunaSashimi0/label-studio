@@ -1,0 +1,7 @@
+<View>
+  <Image name="image" value="$image" zoom="true"/>
+  <RectangleLabels name="label" toName="image" model_obb="true">
+    <Label value="capsule_good" background="#FFA39E"/>
+    <Label value="capsule_defect" background="#FFA39E"/>
+  </RectangleLabels>
+</View>
