@@ -1,79 +1,247 @@
 # Capsule YOLO11 Label Studio Backend
 
-This backend produces YOLO11s-OBB capsule predictions that annotators can review and correct in Label Studio. Label Studio can also request a full-project fine-tuning run from **Settings > Model > Start Training**. The completed `best.pt` is deployed atomically to `weights/capsule.pt`, and the previous checkpoint is archived.
+This service wraps a capsule-specific YOLO11 OBB model as a Label Studio ML
+backend. It produces pre-annotations for review and can export completed Label
+Studio annotations into a YOLO OBB dataset for fine-tuning. After a successful
+training run, `best.pt` is deployed atomically to `weights/capsule.pt`.
 
-## Start
+## Features
 
-1. Copy `.env.example` to `.env` and replace `LABEL_STUDIO_API_KEY` with a current Label Studio personal access or refresh token. Leave `LABEL_STUDIO_API_KEY_TYPE=auto` so JWT refresh, current (`Bearer`), and legacy (`Token`) authentication are supported.
-2. Put the trained checkpoint at `weights/capsule.pt`.
-3. Start the backend:
+- Oriented bounding-box predictions for `capsule_defect` and `capsule_good`
+- Batch pre-labeling through Label Studio
+- Manual full-project training from **Settings > Model > Start Training**
+- Deterministic train/validation dataset generation
+- Atomic model deployment with local checkpoint history
+- Persistent training status and Docker log monitoring
 
-   ```powershell
-   .\start-backend.ps1 -Build
-   ```
+## Prerequisites
 
-   This also starts a hidden Windows monitor. When Label Studio requests training,
-   the monitor opens a terminal that follows training progress. On later starts,
-   omit `-Build`.
+For the recommended Docker setup:
 
-4. In Label Studio, create a project using [`label_config.xml`](label_config.xml). Then open **Settings > Model > Connect Model** and connect `http://localhost:9090`.
-5. In **Settings > Annotation**, enable **Use predictions to prelabel tasks** and select this model. For existing tasks, select them in Data Manager and choose **Actions > Retrieve predictions**.
+- Git and [Git LFS](https://git-lfs.com/)
+- Docker Desktop, or Docker Engine with the Compose plugin
+- A running Label Studio instance
+- A Label Studio personal access, refresh, or legacy API token
+
+The Docker image uses Python 3.11. CPU inference is supported by default.
+Practical training at 1280 pixels generally requires an NVIDIA CUDA workstation.
+CUDA use also requires an NVIDIA-compatible container image or PyTorch build,
+the NVIDIA Container Toolkit, and GPU access in Docker; changing
+`TRAIN_DEVICE` alone is not sufficient.
+
+## Get the model and data
+
+From a fresh checkout:
+
+```console
+git lfs install
+git lfs pull
+```
+
+Confirm that `weights/capsule.pt` is a binary model file. If it is a short text
+file beginning with `version https://git-lfs.github.com/spec/v1`, Git LFS has
+not downloaded the model; run `git lfs pull` again.
+
+The repository contains multiple versioned dataset snapshots under
+`training/datasets/`. Dataset images and the deployed checkpoint use Git LFS.
+YOLO label text and dataset YAML files use ordinary Git.
+
+## Configure
+
+Create a private environment file:
+
+```powershell
+Copy-Item .env.example .env
+```
+
+On Linux or macOS:
+
+```console
+cp .env.example .env
+```
+
+Edit `.env` and replace `LABEL_STUDIO_API_KEY` with a current token. Set
+`LABEL_STUDIO_URL` to an address reachable from the backend container:
+
+- Label Studio on a Windows or macOS host:
+  `http://host.docker.internal:8080`
+- Label Studio on another computer: its LAN or DNS address
+- Label Studio in Docker: a shared Docker network address or service name
+
+Keep `LABEL_STUDIO_API_KEY_TYPE=auto` unless a specific authentication type is
+required. The backend will try JWT refresh, Personal Access Token (`Bearer`),
+and legacy (`Token`) authentication as appropriate.
+
+## Start with Docker
+
+The cross-platform command is:
+
+```console
+docker compose up -d --build
+docker compose logs -f capsule-yolo-backend
+```
+
+On Windows, the convenience script also starts a hidden monitor that opens a
+progress window when training begins:
+
+```powershell
+.\start-backend.ps1 -Build
+```
+
+Use `.\start-backend.ps1` without `-Build` on later starts. Stop the service
+with:
+
+```console
+docker compose down
+```
+
+## Connect Label Studio
+
+1. Create a Label Studio project using [`label_config.xml`](label_config.xml).
+2. Open **Settings > Model > Connect Model**.
+3. Enter the backend URL, normally `http://localhost:9090` when Label Studio can
+   reach services on the host.
+4. Open **Settings > Annotation**, enable **Use predictions to prelabel tasks**,
+   and select this model.
+5. For tasks already imported, select them in Data Manager and choose
+   **Actions > Retrieve predictions**.
+
+The control names in the labeling config must remain `label` and `image` unless
+`LABEL_STUDIO_FROM_NAME` and `LABEL_STUDIO_TO_NAME` are changed to match.
+Every model label must exactly match an entry in `YOLO_CLASS_MAP`.
 
 ## Train from Label Studio
 
-1. Finish and submit the capsule annotations that should be included in training.
-2. Ensure every rectangle has exactly one label and that `YOLO_CLASS_MAP` contains every Label Studio label with consecutive IDs starting at 0.
-3. Open **Settings > Model**, open the connected model's menu, and choose **Start Training**.
-4. Follow progress with:
+1. Finish and submit the capsule annotations to include in training.
+2. Ensure every rectangle has exactly one label.
+3. Confirm that `YOLO_CLASS_MAP` contains consecutive IDs starting at zero.
+4. Open **Settings > Model**, open the connected model menu, and choose
+   **Start Training**.
+5. Follow progress with:
 
-   ```powershell
+   ```console
    docker compose logs -f capsule-yolo-backend
    ```
 
-The request returns immediately and training continues in the backend. Its latest state is written to `training/status.json`. Datasets and Ultralytics run artifacts are retained under `training/`; deployed model history is retained under `weights/archive/`.
+The request returns immediately while training continues in the backend.
+Current state is written to `training/status.json`. Exported datasets are kept
+under `training/datasets/`, Ultralytics output is written to `training/runs/`,
+and replaced deployed models are stored under `weights/archive/`.
 
-Label Studio displaying `Response: {}` means only that it dispatched the training webhook. If the popup reports a 401 error, replace `LABEL_STUDIO_API_KEY` in `.env` with a newly generated token and run `./start-backend.ps1` to recreate the container with it. Do not paste the token into logs or chat.
-
-The terminal popup is a Windows host process because a Docker container cannot launch
-desktop applications on its host. Start the stack with `start-backend.ps1` after a reboot
-to ensure the monitor is active. The monitor uses a named mutex, so running the starter
-more than once does not create duplicate popup watchers.
-
-Manual `START_TRAINING` is enabled by default. Automatic retraining after every annotation is deliberately disabled; set `TRAIN_ON_ANNOTATION_EVENTS=true` only when a full training run after each annotation is genuinely desired.
-
-The Label Studio control names must remain `label` and `image`, unless the matching `LABEL_STUDIO_FROM_NAME` and `LABEL_STUDIO_TO_NAME` environment variables are changed.
+Manual `START_TRAINING` is enabled by default. Automatic retraining after every
+annotation is disabled because it can trigger expensive duplicate runs. Enable
+`TRAIN_ON_ANNOTATION_EVENTS` only when that behavior is intentional.
 
 ## Configuration
 
 | Variable | Default | Purpose |
 | --- | --- | --- |
-| `MODEL_PATH` | `/app/weights/capsule.pt` | Path to trained YOLO11 detection weights. |
-| `YOLO_CONFIDENCE` | `0.25` | Minimum per-box confidence returned to reviewers. |
-| `YOLO_IMAGE_SIZE` | `1024` | YOLO inference image size. |
-| `YOLO_DEVICE` | `cpu` | Set to `0` for the first CUDA GPU. |
-| `YOLO_CLASS_MAP` | `0:capsule_defect,1:capsule_good` | Consecutive model class IDs mapped to exact Label Studio label values. |
-| `YOLO_STRICT_CLASS_VALIDATION` | `false` | Allow an older checkpoint to connect while its class head is replaced during training. |
-| `LABEL_STUDIO_API_KEY_TYPE` | `auto` | Exchange JWT refresh tokens, then try Personal Access Token (`Bearer`) and legacy (`Token`) authentication. |
-| `TRAIN_BASE_MODEL` | `yolo11s-obb.pt` | Initial Ultralytics OBB architecture/checkpoint. |
-| `TRAIN_CONTINUE_FROM_CURRENT` | `true` | Fine-tune the deployed checkpoint on later runs. |
-| `TRAIN_EPOCHS` | `100` | Maximum epochs for each requested run. |
-| `TRAIN_IMAGE_SIZE` | `1280` | Training input size, matching the production images. |
-| `TRAIN_BATCH` | `-1` | Let Ultralytics automatically select the batch size. This can consume substantial RAM at 1280 pixels. |
-| `CONTAINER_SHM_SIZE` | `8gb` | Shared-memory allocation used by PyTorch data loading; total container RAM is controlled by Docker Desktop/WSL. |
-| `TRAIN_DEVICE` | `cpu` | Training device. Use `0` only in a CUDA-enabled container. |
-| `TRAIN_VAL_FRACTION` | `0.2` | Deterministic validation fraction from completed tasks. |
-| `TRAIN_LABEL_ALIASES` | `capsule:capsule_defect` | Map historical `capsule` annotations to the current defect class. |
+| `LABEL_STUDIO_URL` | none | Label Studio URL reachable from the backend. |
+| `LABEL_STUDIO_API_KEY` | none | Label Studio token. Never commit it. |
+| `LABEL_STUDIO_API_KEY_TYPE` | `auto` | Authentication strategy: `auto`, `bearer`, or `token`. |
+| `MODEL_PATH` | `/app/weights/capsule.pt` | Deployed YOLO OBB checkpoint. |
+| `MODEL_VERSION` | `capsule-yolo11` | Version reported to Label Studio. |
+| `YOLO_CONFIDENCE` | `0.25` | Minimum prediction confidence. |
+| `YOLO_IMAGE_SIZE` | `1024` | Inference image size. |
+| `YOLO_DEVICE` | `cpu` | Inference device; use `0` for the first configured CUDA GPU. |
+| `YOLO_CLASS_MAP` | `0:capsule_defect,1:capsule_good` | Consecutive class IDs and exact Label Studio values. |
+| `YOLO_STRICT_CLASS_VALIDATION` | `false` | Reject checkpoints whose class metadata differs from the configured map. |
+| `TRAINING_ENABLED` | `true` | Allow manual training requests. |
+| `TRAIN_ON_ANNOTATION_EVENTS` | `false` | Retrain after annotation webhook events. |
+| `TRAIN_BASE_MODEL` | `yolo11s-obb.pt` | Initial Ultralytics OBB checkpoint. |
+| `TRAIN_CONTINUE_FROM_CURRENT` | `true` | Fine-tune the currently deployed checkpoint. |
+| `TRAINING_DIR` | `/app/training` | Dataset, status, and run-artifact directory. |
+| `TRAIN_EPOCHS` | `100` | Maximum epochs per run. |
+| `TRAIN_IMAGE_SIZE` | `1280` | Training image size. |
+| `TRAIN_BATCH` | `-1` | Automatic batch-size selection. |
+| `TRAIN_PATIENCE` | `20` | Early-stopping patience. |
+| `TRAIN_DEVICE` | `cpu` | Training device. |
+| `TRAIN_WORKERS` | `0` | PyTorch data-loader workers. |
+| `TRAIN_VAL_FRACTION` | `0.2` | Deterministic validation fraction. |
+| `TRAIN_SEED` | `42` | Dataset-split and training seed. |
+| `TRAIN_LABEL_ALIASES` | `capsule:capsule_defect` | Historical-to-current label mapping. |
+| `LABEL_STUDIO_EXPORT_TIMEOUT` | `120` | Label Studio export request timeout in seconds. |
+| `CONTAINER_SHM_SIZE` | `8gb` | Docker shared memory for PyTorch data loading. |
 
-The backend exports the project's completed annotations as normalized YOLO OBB corner coordinates, chooses the newest non-cancelled annotation per task, and creates a deterministic train/validation split. Unknown labels, non-consecutive class IDs, and rectangles with multiple labels fail the run rather than silently corrupting the dataset.
+Unknown labels, non-consecutive IDs, rectangles with multiple labels, and
+projects without matching regions fail training rather than silently producing
+an invalid dataset.
 
-Training YOLO11s-OBB at 1280 pixels on CPU is very slow. For practical training, run the backend on an NVIDIA CUDA workstation, give the container GPU access, and set `TRAIN_DEVICE=0`. The Jetson should normally be used for TensorRT inference rather than repeated training.
+## Local development
 
-`LABEL_STUDIO_URL` and `LABEL_STUDIO_API_KEY` let the ML backend retrieve Label Studio-hosted images. For Label Studio running directly on a Windows host, Docker accesses it through `http://host.docker.internal:8080`.
+Docker is recommended for serving the backend. For tests or local debugging,
+use Python 3.11 and Git:
+
+```console
+python -m venv .venv
+python -m pip install --upgrade pip
+python -m pip install -r requirements.txt
+```
+
+Activate the environment before installing on shells that require activation:
+
+- PowerShell: `.\.venv\Scripts\Activate.ps1`
+- Linux/macOS: `source .venv/bin/activate`
+
+To serve without Docker, export the settings required by your environment.
+Local paths differ from the container defaults:
+
+```powershell
+$env:LABEL_STUDIO_URL = "http://localhost:8080"
+$env:LABEL_STUDIO_API_KEY = "replace-with-your-token"
+$env:MODEL_PATH = "weights/capsule.pt"
+$env:TRAINING_DIR = "training"
+label-studio-ml start . --port 9090
+```
+
+On Linux or macOS, use `export NAME=value` for the same variables.
 
 ## Verify
 
-The coordinate and class-map conversion tests do not need model dependencies:
+The unit tests do not load the YOLO checkpoint:
 
-```powershell
-python -m unittest discover -s tests
+```console
+python -m unittest discover -s tests -v
 ```
+
+Before committing dependency changes, rebuild the container from scratch:
+
+```console
+docker compose build --no-cache
+```
+
+## Troubleshooting
+
+### `401` while training
+
+Replace `LABEL_STUDIO_API_KEY` in `.env` with a current token, then recreate the
+container with `docker compose up -d --force-recreate`.
+
+### Backend connects but predictions are missing
+
+Check that:
+
+- the backend container can reach `LABEL_STUDIO_URL`;
+- `weights/capsule.pt` is present and was downloaded by Git LFS;
+- the values in `YOLO_CLASS_MAP` exactly match `label_config.xml`; and
+- `docker compose logs capsule-yolo-backend` contains no download or model-load
+  errors.
+
+### Training is slow or runs out of memory
+
+CPU training at 1280 pixels is expected to be slow. Reduce
+`TRAIN_IMAGE_SIZE`, set a smaller explicit `TRAIN_BATCH`, or configure a CUDA
+host. Docker shared memory is controlled by `CONTAINER_SHM_SIZE`; total Docker
+memory is controlled by Docker Desktop, WSL, or the container host.
+
+### Label Studio displays `Response: {}`
+
+This only confirms that Label Studio dispatched the training webhook. Use the
+container logs or `training/status.json` to see actual progress.
+
+## Security
+
+Do not paste tokens into logs, issues, or chat. `.env`, generated runs, caches,
+archived checkpoints, virtual environments, and local agent state are excluded
+from Git. Repository collaborators can access the Git LFS model and dataset
+objects, so grant repository access accordingly.

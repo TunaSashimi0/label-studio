@@ -1,5 +1,8 @@
-label-studio-ml @ git+https://github.com/HumanSignal/label-studio-ml-backend.git
-ultralytics>=8.3,<9
-Pillow>=10,<13
-PyYAML>=6,<7
-requests>=2.31,<3
+# Runtime dependencies for Python 3.11 (the version used by Dockerfile).
+# The Label Studio ML backend is pinned to an immutable upstream revision
+# instead of following a moving Git branch.
+label-studio-ml @ git+https://github.com/HumanSignal/label-studio-ml-backend.git@5b32433bbfc08c8ce68c54df69ea1e5a2072e786
+ultralytics==8.4.56
+Pillow==12.2.0
+PyYAML==6.0.3
+requests==2.32.5
