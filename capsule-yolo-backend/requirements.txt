@@ -3,6 +3,6 @@
 # instead of following a moving Git branch.
 label-studio-ml @ git+https://github.com/HumanSignal/label-studio-ml-backend.git@5b32433bbfc08c8ce68c54df69ea1e5a2072e786
 ultralytics==8.4.56
-Pillow==12.2.0
+Pillow==12.3.0
 PyYAML==6.0.3
-requests==2.32.5
+requests>=2.33.0,<3.0

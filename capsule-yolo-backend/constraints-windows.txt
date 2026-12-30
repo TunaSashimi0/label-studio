@@ -1,0 +1,4 @@
+# Keep the Windows inference environment deterministic and prevent pip from
+# backtracking through every compatible PyTorch release.
+torch==2.6.0
+torchvision==0.21.0

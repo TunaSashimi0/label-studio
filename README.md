@@ -45,6 +45,35 @@ docker compose up -d --build
 docker compose logs -f capsule-yolo-backend
 ```
 
+## Local file storage
+
+Place images or other source files under `data/local-files`, then start the
+project-local Label Studio installation with local file serving enabled:
+
+```powershell
+.\start-label-studio.ps1
+```
+
+Use `.\start-label-studio.ps1 -NoBrowser` if you do not want the launcher to
+open a browser.
+
+The launcher prints the absolute storage path. In Label Studio, open the
+project and select **Settings > Cloud Storage > Add Source Storage > Local
+Files**. Paste that printed `data\local-files` path into **Absolute local
+path**, choose **Files** as the import method for images or other individual
+media files, test the connection, and save it. Use **Save and Sync** to create
+one task per file.
+
+Task JSON can refer to a file below this directory with a URL such as:
+
+```json
+{
+  "image": "/data/local-files/?d=local-files/example.jpg"
+}
+```
+
+Files placed in `data/local-files` are excluded from Git by default.
+
 In Label Studio:
 
 1. Create or update a project with
